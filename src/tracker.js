@@ -1,6 +1,6 @@
 import { visionAssets } from './vision-assets.js?v=4';
 
-const engine = new URL('../vision/engine-v4.mjs', import.meta.url);
+const engine = new URL('../vision/engine-v4.mjs?rev=2', import.meta.url);
 const startupTimeout = 20000;
 const frameTimeout = 3500;
 

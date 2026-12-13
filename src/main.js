@@ -1,7 +1,7 @@
 import { demoHeart, mirroredPoint, WipeMask } from './mask.js';
 import { CanvasRenderer, GlassRenderer } from './renderer.js';
 import { placeholder } from './textures.js';
-import { LandmarkTracker } from './tracker.js?v=4';
+import { LandmarkTracker } from './tracker.js?v=4.1';
 import { pose, PoseGate, palmCenter, PalmSweep, handGap } from './gestures.js?v=3';
 import { Hearts } from './hearts.js';
 import { Scene } from './scene.js';
