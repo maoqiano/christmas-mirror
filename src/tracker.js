@@ -1,12 +1,13 @@
-const vision = new URL('../vision/', import.meta.url);
-const wasm = new URL('wasm/', vision).href.replace(/\/$/, '');
-const startupTimeout = 120000;
+import { visionAssets } from './vision-assets.js?v=4';
+
+const engine = new URL('../vision/engine-v4.mjs', import.meta.url);
+const startupTimeout = 20000;
 const frameTimeout = 3500;
 
 export class LandmarkTracker {
-  constructor(kind, onResult, onFailure, onFallback = () => {}) {
+  constructor(kind, onResult, onFailure, onFallback = () => {}, onProgress) {
     this.kind = kind;
-    this.assets = { wasm, model: new URL(kind + '_landmarker.task', vision).href };
+    this.loadAssets = () => visionAssets(kind, onProgress);
     this.onResult = onResult;
     this.onFailure = onFailure;
     this.onFallback = onFallback;
@@ -16,6 +17,8 @@ export class LandmarkTracker {
   }
 
   async start() {
+    this.assets = await this.loadAssets();
+    if (this.closed) return;
     if (typeof Worker === 'function' && typeof OffscreenCanvas === 'function') {
       try {
         await this.startWorker();
@@ -32,9 +35,9 @@ export class LandmarkTracker {
   async startMain() {
     this.timer = setTimeout(() => this.onFailure(new Error('Detector initialization timed out')), startupTimeout);
     try {
-      const { createLandmarker, readLandmarker } = await import('./landmarker.js?v=3');
+      const { createLandmarker, readLandmarker } = await import(engine.href);
       if (this.closed) return;
-      const landmarker = await createLandmarker(this.assets, false, this.kind);
+      const landmarker = await createLandmarker(this.assets, this.kind);
       if (this.closed) {
         landmarker.close();
         return;
@@ -49,7 +52,7 @@ export class LandmarkTracker {
 
   startWorker() {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./landmark-worker.js?v=3', import.meta.url), { type: 'module' });
+      const worker = new Worker(engine, { type: 'module' });
       this.worker = worker;
       const fail = (message) => {
         if (this.worker !== worker || this.closed) return;

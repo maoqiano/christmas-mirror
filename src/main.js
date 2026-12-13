@@ -1,7 +1,7 @@
 import { demoHeart, mirroredPoint, WipeMask } from './mask.js';
 import { CanvasRenderer, GlassRenderer } from './renderer.js';
 import { placeholder } from './textures.js';
-import { LandmarkTracker } from './tracker.js?v=3';
+import { LandmarkTracker } from './tracker.js?v=4';
 import { pose, PoseGate, palmCenter, PalmSweep, handGap } from './gestures.js?v=3';
 import { Hearts } from './hearts.js';
 import { Scene } from './scene.js';
@@ -403,7 +403,7 @@ function startGestures() {
     handMessage = message;
     if (!stageTip.hidden && stageTip.textContent !== tip) stageTip.textContent = tip;
   }
-  report('首次使用需下载手势模型，可以先用手指拖动玻璃。', '正在加载手势识别…');
+  report('正在准备手势识别，可以先拖动玻璃。', '正在准备手势识别…');
   let faceStarted = false;
   const hands = new LandmarkTracker('hand', (result) => {
     if (handTracker !== hands) return;
@@ -417,6 +417,11 @@ function startGestures() {
     if (handTracker !== hands) return;
     endHandStroke();
     report('正在切换手势识别模式…', '正在恢复手势识别…');
+  }, (state, percent) => {
+    if (handTracker !== hands) return;
+    const label = state === 'retry' ? '正在重试下载' : '正在加载手势识别';
+    const text = percent === 100 ? '正在启动手势识别' : label + ' ' + percent + '%';
+    report(text + '，可以先拖动玻璃。', text);
   });
   handTracker = hands;
 
