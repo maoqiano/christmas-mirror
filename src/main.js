@@ -1,8 +1,8 @@
 import { demoHeart, mirroredPoint, WipeMask } from './mask.js';
 import { CanvasRenderer, GlassRenderer } from './renderer.js';
 import { placeholder } from './textures.js';
-import { LandmarkTracker } from './tracker.js';
-import { pose, PoseGate, palmCenter, PalmSweep } from './gestures.js';
+import { LandmarkTracker } from './tracker.js?v=3';
+import { pose, PoseGate, palmCenter, PalmSweep, handGap } from './gestures.js?v=3';
 import { Hearts } from './hearts.js';
 import { Scene } from './scene.js';
 import { Photos } from './photos.js';
@@ -146,12 +146,12 @@ function draw(time) {
   }
   if (live) {
     for (const [side, state] of handsBySide) {
-      if (time - state.last > 265) {
+      if (time - state.last > handGap) {
         if (state.low && !reduced) renderer.water.gather(state.low);
         handsBySide.delete(side);
       }
     }
-    if (scene.drag?.air && time - lastPinch > 210) scene.release();
+    if (scene.drag?.air && time - lastPinch > handGap) scene.release();
     if (!document.querySelector('dialog[open]') && !saving) {
       handTracker?.sample(video, time);
       faceTracker?.sample(video, time);
@@ -299,7 +299,7 @@ function handleHands(hands) {
     handsBySide.set(side, state);
     const name = poses[i];
     const action = state.gate.observe(name, now);
-    const prior = now - state.last < 190 ? state.point : null;
+    const prior = now - state.last < 430 ? state.point : null;
     state.last = now;
     state.point = null;
     if (action !== 'point' && state.low) {
@@ -352,6 +352,17 @@ function handleHands(hands) {
       if (action === 'thumb') countdown();
     }
   }
+  // Distinguish missing detections from slow frames. Never link two strokes
+  // through an observed hand loss, even on a low frame rate device.
+  for (const [side, state] of handsBySide) {
+    if (seen.has(side)) continue;
+    state.point = null;
+    if (now - state.last > 175) {
+      if (state.low && !reducedMotion.matches) renderer.water.gather(state.low);
+      if (scene.drag?.air && pinchSide === side) scene.release();
+      handsBySide.delete(side);
+    }
+  }
 }
 function handleBreath(reading) {
   const now = performance.now();
@@ -388,38 +399,51 @@ function stopGestures() {
 function startGestures() {
   stopGestures();
   handToggle.setAttribute('aria-pressed', 'true');
-  handMessage = '正在准备手势与吹气识别…';
-
-  const hands = new LandmarkTracker('hand', handleHands, handFailed);
-  const face = new LandmarkTracker('face', handleBreath, faceFailed);
-  handTracker = hands;
-  faceTracker = face;
-
-  function handFailed() {
+  function report(message, tip) {
+    handMessage = message;
+    if (!stageTip.hidden && stageTip.textContent !== tip) stageTip.textContent = tip;
+  }
+  report('首次使用需下载手势模型，可以先用手指拖动玻璃。', '正在加载手势识别…');
+  let faceStarted = false;
+  const hands = new LandmarkTracker('hand', (result) => {
     if (handTracker !== hands) return;
-    handTracker = null;
-    hands.close();
+    // The first completed inference, not just worker startup, proves that
+    // camera frames are reaching the detector. Prioritize it over face data.
+    startFace();
+    if (result.length) report('已检测到手部', '只伸食指，在玻璃上擦一下');
+    else report('手势已就绪，请将整只手放入画面。', '举起手，伸出食指试试看');
+    handleHands(result);
+  }, handFailed, () => {
+    if (handTracker !== hands) return;
     endHandStroke();
-    handMessage = '手势暂不可用。你仍可直接拖动玻璃。';
-    if (!faceTracker) handToggle.setAttribute('aria-pressed', 'false');
+    report('正在切换手势识别模式…', '正在恢复手势识别…');
+  });
+  handTracker = hands;
+
+  function startFace() {
+    if (faceStarted) return;
+    faceStarted = true;
+    const face = new LandmarkTracker('face', handleBreath, (error) => {
+      if (faceTracker !== face) return;
+      console.warn('Face tracking unavailable', error);
+      faceTracker = null;
+      face.close();
+      breath = null;
+      faceMessage = '吹气识别暂不可用。';
+    });
+    faceTracker = face;
+    face.start().catch(face.onFailure);
   }
 
-  function faceFailed() {
-    if (faceTracker !== face) return;
-    faceTracker = null;
-    face.close();
-    breath = null;
-    faceMessage = '吹气识别暂不可用。';
-    if (!handTracker) handToggle.setAttribute('aria-pressed', 'false');
+  function handFailed(error) {
+    if (handTracker !== hands) return;
+    console.warn('Hand tracking unavailable', error);
+    stopGestures();
+    handToggle.setAttribute('aria-pressed', 'false');
+    report('手势识别中断，点击「手势与吹气」重试。', '手势未连接，请重试');
   }
 
-  hands
-    .start()
-    .then(() => {
-      if (handTracker === hands) handMessage = '';
-    })
-    .catch(handFailed);
-  face.start().catch(faceFailed);
+  hands.start().catch(handFailed);
 }
 
 function stopTracks(media) {
@@ -689,6 +713,7 @@ handToggle.addEventListener('click', () => {
     stopGestures();
     handToggle.setAttribute('aria-pressed', 'false');
     handMessage = '手势和吹气已暂停，仍可直接拖动玻璃。';
+    stageTip.textContent = '在玻璃上拖动试试';
   } else startGestures();
 });
 

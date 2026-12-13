@@ -81,12 +81,18 @@ export function pose(points, aspect) {
 }
 
 const holds = { fist: 230, open: 100, thumb: 620, peace: 380, pinch: 95, heart: 150, point: 35 };
+// Inference can take several animation frames on a busy phone. An actual
+// missing hand is handled separately from a slow but continuous observation.
+export const handGap = 600;
 export class PoseGate {
   name = '';
   armed = -Infinity;
   last = -Infinity;
   observe(name, now) {
-    if (now - this.last > 230) this.name = '';
+    if (now - this.last > handGap) {
+      this.name = '';
+      this.armed = -Infinity;
+    }
     this.last = now;
     if (name !== this.name) {
       this.name = name;
@@ -129,7 +135,7 @@ export class PalmSweep {
 
   observe(palms, now, aspect) {
     const last = this.samples.at(-1);
-    if (last && now - last.time > 190) this.reset();
+    if (last && now - last.time > 375) this.reset();
     if (palms.length !== 2) return null;
     const [left, right] = palms[0].x < palms[1].x ? palms : [palms[1], palms[0]];
     if (right.x - left.x < 0.06 || Math.abs(left.y - right.y) > 0.4) {

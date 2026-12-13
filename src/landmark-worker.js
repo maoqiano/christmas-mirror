@@ -1,4 +1,4 @@
-import { createLandmarker, readLandmarker } from './landmarker.js';
+import { createLandmarker, readLandmarker } from './landmarker.js?v=3';
 
 let landmarker;
 let kind;
@@ -16,10 +16,8 @@ self.onmessage = async ({ data }) => {
   }
 
   try {
-    self.postMessage({ type: 'result', value: readLandmarker(landmarker, data.bitmap, data.time, kind) });
+    self.postMessage({ type: 'result', value: readLandmarker(landmarker, data.frame, data.time, kind) });
   } catch (error) {
     self.postMessage({ type: 'error', message: error.message });
-  } finally {
-    data.bitmap.close();
   }
 };

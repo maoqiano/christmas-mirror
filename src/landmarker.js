@@ -1,10 +1,14 @@
-import { FaceLandmarker, FilesetResolver, HandLandmarker } from '../vision/vision_bundle.mjs';
-import { breathFromFace } from './gestures.js';
+import { FaceLandmarker, FilesetResolver, HandLandmarker } from '../vision/vision_bundle.mjs?local=1';
+import { breathFromFace } from './gestures.js?v=3';
 
 export async function createLandmarker(assets, inWorker, kind) {
   const files = await FilesetResolver.forVisionTasks(assets.wasm, inWorker);
+  // Start the model download before the WASM runtime finishes loading.
+  const response = await fetch(assets.model);
+  if (!response.ok) throw new Error('Could not load ' + kind + ' model (' + response.status + ')');
+  const modelAssetBuffer = response.body?.getReader() ?? new Uint8Array(await response.arrayBuffer());
   const common = {
-    baseOptions: { modelAssetPath: assets.model, delegate: 'CPU' },
+    baseOptions: { modelAssetBuffer, delegate: 'CPU' },
     runningMode: 'VIDEO',
     minTrackingConfidence: 0.5,
   };
