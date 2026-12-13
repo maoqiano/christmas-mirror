@@ -39,7 +39,8 @@ export class LandmarkTracker {
   startWorker() {
     return new Promise((resolve, reject) => {
       const worker = this.worker = new Worker(new URL('./landmark-worker.js', import.meta.url), { type: 'module' });
-      const timer = setTimeout(() => fail('Worker initialization timed out'), 18000);
+      // Allow a cold download of both models and WASM on mobile networks.
+      const timer = setTimeout(() => fail('Worker initialization timed out'), 120000);
       const fail = (message) => {
         clearTimeout(timer);
         this.cancelStart = null;
